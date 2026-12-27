@@ -12,7 +12,7 @@ Turn long Markdown documents, code snippets, logs, configs, and Mermaid diagrams
 - The user wants a shareable link for a long analysis, audit report, migration checklist, diff, or build log instead of pasting hundreds of lines into chat.
 - The user wants to share a Mermaid flowchart, sequence diagram, or architecture diagram rendered cleanly on desktop and mobile (with 2x HD PNG and PDF export on the reading page).
 - The user wants a short-lived (`1h`, `24h`, `7d`, `30d`), optional password-protected, or burn-after-read link without creating an account.
-- The user gives you a `https://paste2.md/p/<slug>` link to read via `/raw`, or a `deleteUrl` to remove an existing paste.
+- The user gives you a `https://paste2.md/p/<slug>` or `https://p2.md/<slug>` link to read via `/raw`, or a `deleteUrl` to remove an existing paste.
 
 ## Commands
 
@@ -42,7 +42,8 @@ node <skill_dir>/scripts/paste2.mjs import-url --file draft.md --title "Draft No
 ### 3. Read `/raw` content from an existing paste
 
 ```bash
-node <skill_dir>/scripts/paste2.mjs read https://paste2.md/p/<slug>
+node <skill_dir>/scripts/paste2.mjs read https://p2.md/<slug>
+# Also accepts https://paste2.md/p/<slug> or a bare slug
 ```
 
 ### 4. Delete a paste immediately
@@ -56,7 +57,7 @@ node <skill_dir>/scripts/paste2.mjs delete https://paste2.md/p/<slug>/delete/<to
 1. **Keep secret redaction enabled (`--redact`, on by default)** whenever publishing logs, configs, or code; only pass `--no-redact` if the user explicitly asks to preserve literal dummy tokens.
 2. **Never upload `.env` files, private keys, or credentials** without explicit user confirmation.
 3. **Choose the shortest practical expiry**: `1` hour for debugging logs or one-off handoffs, `24` hours for daily reviews, `168` (7 days) for team RFCs, `720` (30 days) only when explicitly requested.
-4. **Always present the output clearly**: give the user the shareable `url`, `rawUrl`, expiration window, and any `redactedCount`; hand back `deleteUrl` privately with a reminder not to share it publicly.
+4. **Always present the output clearly**: give the user the shareable `shortUrl` (`https://p2.md/<slug>`) and `url`, `rawUrl`, expiration window, and any `redactedCount`; hand back `deleteUrl` privately with a reminder not to share it publicly.
 
 ## Options Reference
 
@@ -66,5 +67,5 @@ node <skill_dir>/scripts/paste2.mjs delete https://paste2.md/p/<slug>/delete/<to
 - `--burn`: Delete permanently right after the first successful view.
 - `--password <secret>`: Optional password protection (max 72 UTF-8 bytes; share the password via a separate channel).
 - `--redact` / `--no-redact`: Scrub AWS keys, GitHub tokens, OpenAI/Anthropic keys, Slack tokens, JWTs, Bearer headers, private keys, URL passwords, and `.env` secret assignments locally before upload (default: `--redact`).
-- `--json`: Output structured JSON (`slug`, `url`, `rawUrl`, `downloadUrl`, `deleteUrl`, `redactedCount`).
+- `--json`: Output structured JSON (`slug`, `url`, `shortUrl`, `rawUrl`, `downloadUrl`, `deleteUrl`, `redactedCount`).
 - `--base-url <url>`: Override target host (default `https://paste2.md` or `PASTE2_BASE_URL`).

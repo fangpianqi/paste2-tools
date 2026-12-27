@@ -298,7 +298,11 @@ export async function runCli({
     if (!arg1) {
       throw new Error(`Usage: ${commandName} read <slug|url>`);
     }
-    const res = await readPaste(arg1, { baseUrl: opts.baseUrl, fetchImpl });
+    const res = await readPaste(arg1, {
+      baseUrl: opts.baseUrl,
+      shortBaseUrl: env.PASTE2_SHORT_BASE_URL,
+      fetchImpl
+    });
     if (opts.json) output.write(`${JSON.stringify(res, null, 2)}\n`);
     else output.write(res.content);
     return { mode: 'read', exitCode: 0, result: res };
@@ -368,6 +372,7 @@ export async function runCli({
     password: opts.password,
     redact: opts.redact,
     baseUrl: opts.baseUrl,
+    shortBaseUrl: env.PASTE2_SHORT_BASE_URL,
     fetchImpl
   });
 
@@ -375,6 +380,9 @@ export async function runCli({
     output.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
     output.write(`Share URL:  ${result.url}\n`);
+    if (result.shortUrl) {
+      output.write(`Short URL:  ${result.shortUrl}\n`);
+    }
     output.write(`Raw URL:    ${result.rawUrl}\n`);
     output.write(`Delete URL: ${result.deleteUrl}\n`);
     if (result.redactedCount > 0) {

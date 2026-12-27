@@ -1,6 +1,6 @@
 {
   "name": "paste2-mcp",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "mcpName": "io.github.fangpianqi/paste2-mcp",
   "description": "Zero-dependency CLI and MCP Server for paste2.md — share Markdown, code, logs, and Mermaid diagrams as clean temporary links from terminal or AI agents.",
   "type": "module",

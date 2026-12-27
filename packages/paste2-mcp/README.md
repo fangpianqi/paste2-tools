@@ -16,9 +16,12 @@ npx paste2-mcp notes.md --expires 1 --burn
 # Open in the browser editor first (client-only #import= fragment, never hits server logs)
 npx paste2-mcp draft.md --open
 
-# Fetch raw UTF-8 text or delete immediately
-npx paste2-mcp read https://paste2.md/p/<slug>
+# Fetch raw UTF-8 text (accepts paste2.md or p2.md short links) or delete immediately
+npx paste2-mcp read https://p2.md/<slug>
 npx paste2-mcp delete https://paste2.md/p/<slug>/delete/<token>
+
+# Or pipe directly with curl (no Node.js required)
+cat deploy.log | curl --data-binary @- https://p2.md
 ```
 
 ## MCP Server setup (Claude Code, Cursor, Claude Desktop, Windsurf, Antigravity)
@@ -53,8 +56,8 @@ Or run locally directly from the repository:
 
 | Tool | What it does |
 | --- | --- |
-| `create_paste` | Creates a temporary Markdown/code/Mermaid paste (`1h`, `24h`, `7d`, `30d`), redacting common API keys/tokens locally by default (`redactSecrets: true`), and returns `url`, `rawUrl`, `downloadUrl`, and `deleteUrl`. |
-| `read_paste` | Reads the exact UTF-8 `/raw` content of an existing paste2.md link or slug. |
+| `create_paste` | Creates a temporary Markdown/code/Mermaid paste (`1h`, `24h`, `7d`, `30d`), redacting common API keys/tokens locally by default (`redactSecrets: true`), and returns `url`, `shortUrl` (`https://p2.md/<slug>`), `rawUrl`, `downloadUrl`, and `deleteUrl`. |
+| `read_paste` | Reads the exact UTF-8 `/raw` content of an existing `paste2.md` link, `p2.md` short link, or bare slug. |
 | `delete_paste` | Permanently deletes a paste using its one-time private `deleteUrl`. |
 
 ## Privacy & Security

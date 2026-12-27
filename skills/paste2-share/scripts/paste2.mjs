@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 
 const DEFAULT_BASE_URL = 'https://paste2.md';
-const DEFAULT_UA = 'paste2-share-skill/1.0.0 (+https://paste2.md/docs/cli-mcp-browser-extension)';
+const DEFAULT_SHORT_BASE_URL = 'https://p2.md';
+const DEFAULT_UA = 'paste2-share-skill/1.0.2 (+https://paste2.md/docs/cli-mcp-browser-extension)';
 
 const SECRET_PATTERNS = [
   {
@@ -61,6 +62,22 @@ function normalizeBaseUrl(raw = DEFAULT_BASE_URL) {
     throw new Error(`Unsupported base URL protocol: ${parsed.protocol}`);
   }
   return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+}
+
+function resolveShortBaseUrl(base, rawOverride = process.env.PASTE2_SHORT_BASE_URL) {
+  if (rawOverride !== undefined) {
+    const trimmed = String(rawOverride).trim();
+    return trimmed ? normalizeBaseUrl(trimmed) : null;
+  }
+  try {
+    const parsed = new URL(base);
+    if (parsed.origin === DEFAULT_BASE_URL && !parsed.pathname.replace(/\/+$/, '')) {
+      return DEFAULT_SHORT_BASE_URL;
+    }
+  } catch (_err) {
+    return null;
+  }
+  return null;
 }
 
 function extractSlug(slugOrUrl) {
@@ -136,11 +153,18 @@ async function main() {
     const target = opts.positional[0];
     if (!target) throw new Error('Usage: paste2.mjs read <url-or-slug>');
     const slug = extractSlug(target);
+    const shortBase = resolveShortBaseUrl(base);
     const res = await fetch(`${base}/p/${slug}/raw`, { headers: { 'User-Agent': DEFAULT_UA } });
     if (!res.ok) throw new Error(`Failed to read ${slug} (HTTP ${res.status})`);
     const content = await res.text();
     if (opts.json) {
-      process.stdout.write(`${JSON.stringify({ slug, url: `${base}/p/${slug}`, rawUrl: `${base}/p/${slug}/raw`, content }, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({
+        slug,
+        url: `${base}/p/${slug}`,
+        ...(shortBase ? { shortUrl: `${shortBase}/${slug}` } : {}),
+        rawUrl: `${base}/p/${slug}/raw`,
+        content
+      }, null, 2)}\n`);
     } else {
       process.stdout.write(content);
     }
@@ -256,9 +280,11 @@ async function main() {
       throw new Error(`Publish failed (HTTP ${res.status}).`);
     }
 
+    const shortBase = resolveShortBaseUrl(base);
     const result = {
       slug,
       url: `${base}/p/${slug}`,
+      ...(shortBase ? { shortUrl: `${shortBase}/${slug}` } : {}),
       rawUrl: `${base}/p/${slug}/raw`,
       downloadUrl: `${base}/p/${slug}/download`,
       deleteUrl: `${base}/p/${slug}/delete/${token}`,
@@ -271,7 +297,9 @@ async function main() {
     if (opts.json) {
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
-      process.stdout.write(`Share URL:  ${result.url}\nRaw URL:    ${result.rawUrl}\nDelete URL: ${result.deleteUrl}\n`);
+      process.stdout.write(`Share URL:  ${result.url}\n`);
+      if (result.shortUrl) process.stdout.write(`Short URL:  ${result.shortUrl}\n`);
+      process.stdout.write(`Raw URL:    ${result.rawUrl}\nDelete URL: ${result.deleteUrl}\n`);
     }
     return;
   }

@@ -10,7 +10,7 @@ const PROTOCOL_VERSION = '2024-11-05';
 export const MCP_TOOLS = [
   {
     name: 'create_paste',
-    description: 'Publish Markdown, code, logs, JSON/YAML, or Mermaid diagrams to paste2.md as a clean, no-login temporary link with /raw access and an instant delete URL.',
+    description: 'Publish Markdown, code, logs, JSON/YAML, or Mermaid diagrams to paste2.md as a clean, no-login temporary link (including https://p2.md/<slug> shortUrl, /raw access, and an instant delete URL).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,13 +48,13 @@ export const MCP_TOOLS = [
   },
   {
     name: 'read_paste',
-    description: 'Fetch the exact raw UTF-8 Markdown or source text of an existing public/unlisted paste2.md link via its /raw endpoint.',
+    description: 'Fetch the exact raw UTF-8 Markdown or source text of an existing public/unlisted paste2.md or p2.md link via its /raw endpoint.',
     inputSchema: {
       type: 'object',
       properties: {
         paste: {
           type: 'string',
-          description: 'Full paste2.md URL (e.g. https://paste2.md/p/abc123) or bare slug.'
+          description: 'Full paste2.md URL (https://paste2.md/p/<slug>), p2.md short URL (https://p2.md/<slug>), or bare slug.'
         }
       },
       required: ['paste']
@@ -78,6 +78,7 @@ export const MCP_TOOLS = [
 
 export async function handleJsonRpcMessage(message, {
   baseUrl = process.env.PASTE2_BASE_URL || DEFAULT_BASE_URL,
+  shortBaseUrl = process.env.PASTE2_SHORT_BASE_URL,
   fetchImpl = globalThis.fetch
 } = {}) {
   if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0') {
@@ -135,10 +136,11 @@ export async function handleJsonRpcMessage(message, {
           password: args.password || '',
           redact: args.redactSecrets !== false,
           baseUrl,
+          shortBaseUrl,
           fetchImpl
         });
       } else if (toolName === 'read_paste') {
-        data = await readPaste(args.paste, { baseUrl, fetchImpl });
+        data = await readPaste(args.paste, { baseUrl, shortBaseUrl, fetchImpl });
       } else if (toolName === 'delete_paste') {
         data = await deletePaste(args.deleteUrl, { baseUrl, fetchImpl });
       } else {

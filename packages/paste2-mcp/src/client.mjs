@@ -1,7 +1,8 @@
 import { redactSecrets } from './redact.mjs';
 
-export const PACKAGE_VERSION = '1.0.1';
+export const PACKAGE_VERSION = '1.0.2';
 export const DEFAULT_BASE_URL = 'https://paste2.md';
+export const DEFAULT_SHORT_BASE_URL = 'https://p2.md';
 const DEFAULT_UA = `paste2-mcp/${PACKAGE_VERSION} (+https://paste2.md/docs/cli-mcp-browser-extension)`;
 const ALLOWED_EXPIRY_HOURS = new Set([1, 24, 168, 720]);
 
@@ -12,6 +13,22 @@ export function normalizeBaseUrl(baseUrl = DEFAULT_BASE_URL) {
     throw new Error(`Unsupported base URL protocol: ${parsed.protocol}`);
   }
   return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+}
+
+export function resolveShortBaseUrl(baseUrl = DEFAULT_BASE_URL, shortBaseUrl = undefined) {
+  if (shortBaseUrl !== undefined && shortBaseUrl !== null) {
+    const trimmed = String(shortBaseUrl).trim();
+    return trimmed ? normalizeBaseUrl(trimmed) : null;
+  }
+  try {
+    const parsed = new URL(normalizeBaseUrl(baseUrl));
+    if (parsed.origin === DEFAULT_BASE_URL && !parsed.pathname.replace(/\/+$/, '')) {
+      return DEFAULT_SHORT_BASE_URL;
+    }
+  } catch (_err) {
+    return null;
+  }
+  return null;
 }
 
 export function extractSlug(slugOrUrl) {
@@ -52,6 +69,7 @@ export async function createPaste({
   password = '',
   redact = false,
   baseUrl = DEFAULT_BASE_URL,
+  shortBaseUrl = undefined,
   fetchImpl = globalThis.fetch
 } = {}) {
   if (typeof fetchImpl !== 'function') {
@@ -147,9 +165,11 @@ export async function createPaste({
     throw new Error('Could not parse paste slug and delete token from paste2.md response.');
   }
 
+  const shortBase = resolveShortBaseUrl(base, shortBaseUrl);
   return {
     slug,
     url: `${base}/p/${slug}`,
+    ...(shortBase ? { shortUrl: `${shortBase}/${slug}` } : {}),
     rawUrl: `${base}/p/${slug}/raw`,
     downloadUrl: `${base}/p/${slug}/download`,
     deleteUrl: `${base}/p/${slug}/delete/${deleteToken}`,
@@ -163,6 +183,7 @@ export async function createPaste({
 
 export async function readPaste(slugOrUrl, {
   baseUrl = DEFAULT_BASE_URL,
+  shortBaseUrl = undefined,
   fetchImpl = globalThis.fetch
 } = {}) {
   if (typeof fetchImpl !== 'function') {
@@ -170,6 +191,7 @@ export async function readPaste(slugOrUrl, {
   }
   const slug = extractSlug(slugOrUrl);
   const base = normalizeBaseUrl(baseUrl);
+  const shortBase = resolveShortBaseUrl(base, shortBaseUrl);
   const rawUrl = `${base}/p/${slug}/raw`;
   const response = await fetchImpl(rawUrl, {
     method: 'GET',
@@ -188,6 +210,7 @@ export async function readPaste(slugOrUrl, {
   return {
     slug,
     url: `${base}/p/${slug}`,
+    ...(shortBase ? { shortUrl: `${shortBase}/${slug}` } : {}),
     rawUrl,
     content
   };

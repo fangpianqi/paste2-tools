@@ -6,13 +6,14 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
 import { redactSecrets } from '../src/redact.mjs';
-import { createPaste, readPaste, deletePaste, buildImportUrl, extractSlug, PACKAGE_VERSION } from '../src/client.mjs';
+import { createPaste, readPaste, deletePaste, buildImportUrl, extractSlug, resolveShortBaseUrl, PACKAGE_VERSION } from '../src/client.mjs';
 import { handleJsonRpcMessage, startMcpStdioServer } from '../src/mcp-server.mjs';
 import { parseArgs, classifyStdioBuffer } from '../src/cli.mjs';
 
 const BIN_PASTE2_MCP = fileURLToPath(new URL('../bin/paste2-mcp.mjs', import.meta.url));
 const BIN_PASTE2 = fileURLToPath(new URL('../bin/paste2.mjs', import.meta.url));
 const PKG_JSON_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
+const SERVER_JSON_PATH = fileURLToPath(new URL('../server.json', import.meta.url));
 const README_PATH = fileURLToPath(new URL('../README.md', import.meta.url));
 
 function spawnCli(binPath, args, { stdinChunks = null, closeStdin = true } = {}) {
@@ -272,9 +273,40 @@ test('startMcpStdioServer rejects oversized Content-Length, headers, and unbound
   assert.match(combined, /"id":42,"result":\{\}/);
 });
 
-test('PACKAGE_VERSION matches package.json version', () => {
+test('PACKAGE_VERSION matches package.json and server.json versions', () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_JSON_PATH, 'utf8'));
+  const srv = JSON.parse(fs.readFileSync(SERVER_JSON_PATH, 'utf8'));
   assert.equal(PACKAGE_VERSION, pkg.version);
+  assert.equal(srv.version, pkg.version);
+  assert.equal(srv.packages[0].version, pkg.version);
+});
+
+test('resolveShortBaseUrl enables https://p2.md for paste2.md and omits it for custom hosts unless overridden', async () => {
+  assert.equal(resolveShortBaseUrl('https://paste2.md'), 'https://p2.md');
+  assert.equal(resolveShortBaseUrl('https://paste2.md', ''), null);
+  assert.equal(resolveShortBaseUrl('http://127.0.0.1:52001'), null);
+  assert.equal(resolveShortBaseUrl('http://127.0.0.1:52001', 'https://p2.md'), 'https://p2.md');
+
+  const fakeFetch = async (url) => {
+    if (String(url).endsWith('/pastes')) {
+      return {
+        status: 303,
+        ok: false,
+        headers: new Headers({ location: '/p/shortslug1/created/deltok1' })
+      };
+    }
+    return { status: 200, ok: true, text: async () => '# hi' };
+  };
+
+  const created = await createPaste({ content: '# hi', baseUrl: 'https://paste2.md', fetchImpl: fakeFetch });
+  assert.equal(created.shortUrl, 'https://p2.md/shortslug1');
+
+  const selfHosted = await createPaste({ content: '# hi', baseUrl: 'https://internal.example', fetchImpl: fakeFetch });
+  assert.equal(selfHosted.shortUrl, undefined);
+
+  const fetched = await readPaste('https://p2.md/shortslug1', { baseUrl: 'https://paste2.md', fetchImpl: fakeFetch });
+  assert.equal(fetched.slug, 'shortslug1');
+  assert.equal(fetched.shortUrl, 'https://p2.md/shortslug1');
 });
 
 test('parseArgs supports inline = values, -- separator, - stdin, and rejects unknown flags', () => {
