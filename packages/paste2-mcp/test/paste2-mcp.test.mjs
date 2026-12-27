@@ -1,10 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
 import { redactSecrets } from '../src/redact.mjs';
-import { createPaste, readPaste, deletePaste, buildImportUrl, extractSlug } from '../src/client.mjs';
+import { createPaste, readPaste, deletePaste, buildImportUrl, extractSlug, PACKAGE_VERSION } from '../src/client.mjs';
 import { handleJsonRpcMessage, startMcpStdioServer } from '../src/mcp-server.mjs';
+import { parseArgs, classifyStdioBuffer } from '../src/cli.mjs';
+
+const BIN_PASTE2_MCP = fileURLToPath(new URL('../bin/paste2-mcp.mjs', import.meta.url));
+const BIN_PASTE2 = fileURLToPath(new URL('../bin/paste2.mjs', import.meta.url));
+const PKG_JSON_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
+const README_PATH = fileURLToPath(new URL('../README.md', import.meta.url));
+
+function spawnCli(binPath, args, { stdinChunks = null, closeStdin = true } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [binPath, ...args], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+
+    if (stdinChunks !== null) {
+      const list = Array.isArray(stdinChunks) ? stdinChunks : [stdinChunks];
+      let idx = 0;
+      const writeNext = () => {
+        if (idx < list.length) {
+          child.stdin.write(list[idx]);
+          idx += 1;
+          setTimeout(writeNext, 10);
+        } else if (closeStdin) {
+          child.stdin.end();
+        }
+      };
+      writeNext();
+    } else if (closeStdin) {
+      child.stdin.end();
+    }
+  });
+}
 
 test('redactSecrets masks common keys, tokens, JWTs, and URL passwords locally', () => {
   const sample = [
@@ -228,4 +268,228 @@ test('startMcpStdioServer rejects oversized Content-Length, headers, and unbound
   assert.match(combined, /Frame header exceeds 64 bytes/);
   assert.match(combined, /Message exceeds maximum allowed 256 bytes/);
   assert.match(combined, /"id":42,"result":\{\}/);
+});
+
+test('PACKAGE_VERSION matches package.json version', () => {
+  const pkg = JSON.parse(fs.readFileSync(PKG_JSON_PATH, 'utf8'));
+  assert.equal(PACKAGE_VERSION, pkg.version);
+});
+
+test('parseArgs supports inline = values, -- separator, - stdin, and rejects unknown flags', () => {
+  const parsed = parseArgs(['--title=Deploy Audit', '--expires=1', '--redact', '--burn', '--json'], {});
+  assert.equal(parsed.title, 'Deploy Audit');
+  assert.equal(parsed.expiresInHours, 1);
+  assert.equal(parsed.redact, true);
+  assert.equal(parsed.burnAfterRead, true);
+  assert.equal(parsed.json, true);
+  assert.equal(parsed.hasCliIntent, true);
+
+  const baseOnly = parseArgs(['--base-url=http://127.0.0.1:9999'], {});
+  assert.equal(baseOnly.baseUrl, 'http://127.0.0.1:9999');
+  assert.equal(baseOnly.hasCliIntent, false);
+
+  const dashFile = parseArgs(['--', '-weird-name.md'], {});
+  assert.deepEqual(dashFile.positional, ['-weird-name.md']);
+  assert.equal(dashFile.hasCliIntent, true);
+
+  const explicitStdin = parseArgs(['-'], {});
+  assert.deepEqual(explicitStdin.positional, ['-']);
+  assert.equal(explicitStdin.hasCliIntent, true);
+
+  assert.throws(() => parseArgs(['--unknown-flag'], {}), /Unknown option/);
+  assert.throws(() => parseArgs(['--title'], {}), /requires a value/);
+});
+
+test('classifyStdioBuffer accurately separates MCP JSON-RPC frames from Markdown and plain JSON', () => {
+  assert.equal(classifyStdioBuffer(Buffer.from('# README\nHello world\n'), false), 'cli');
+  assert.equal(classifyStdioBuffer(Buffer.from('{\n  "name": "paste2-mcp"\n}\n'), false), 'cli');
+  assert.equal(classifyStdioBuffer(Buffer.from('{"hello":"world"}\n'), false), 'cli');
+  assert.equal(classifyStdioBuffer(Buffer.from('Content-Le'), false), 'undecided');
+  assert.equal(classifyStdioBuffer(Buffer.from('Content-Le'), true), 'cli');
+  assert.equal(classifyStdioBuffer(Buffer.from('Content-Length: 42\r\n\r\n{}'), false), 'mcp');
+  assert.equal(classifyStdioBuffer(Buffer.from('{"jsonrpc":"2.0","id":1,"method":"ping"}\n'), false), 'mcp');
+  assert.equal(classifyStdioBuffer(Buffer.from('{"jsonrpc":"2.0","id":1,"method":"ping"}'), false), 'undecided');
+  assert.equal(classifyStdioBuffer(Buffer.from('{"jsonrpc":"2.0","id":1,"method":"ping"}'), true), 'mcp');
+});
+
+test('bin/paste2-mcp.mjs handles CLI flags, bare piped Markdown/JSON, files, read/delete, and MCP stdio modes', async () => {
+  const store = new Map();
+  let seq = 0;
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      if (req.method === 'POST' && req.url === '/pastes') {
+        seq += 1;
+        const params = new URLSearchParams(body);
+        const slug = `cli000${seq}`;
+        const token = `deltok00${seq}`;
+        store.set(slug, {
+          title: params.get('title') || '',
+          content: params.get('content') || '',
+          expiresInHours: params.get('expiresInHours'),
+          burnAfterRead: params.get('burnAfterRead') === 'true',
+          token
+        });
+        res.writeHead(303, { Location: `/p/${slug}/created/${token}` });
+        res.end();
+        return;
+      }
+      const rawMatch = /^\/p\/([A-Za-z0-9_-]+)\/raw$/.exec(req.url || '');
+      if (req.method === 'GET' && rawMatch) {
+        const entry = store.get(rawMatch[1]);
+        if (!entry) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(entry.content);
+        return;
+      }
+      const delMatch = /^\/p\/([A-Za-z0-9_-]+)\/delete\/([A-Za-z0-9_-]+)$/.exec(req.url || '');
+      if (req.method === 'POST' && delMatch) {
+        const entry = store.get(delMatch[1]);
+        if (!entry || entry.token !== delMatch[2]) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        store.delete(delMatch[1]);
+        res.writeHead(303, { Location: '/deleted' });
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end('Not Found');
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // 1) Exact user repro: cat README.md | npx paste2-mcp --redact
+    const readmeText = fs.readFileSync(README_PATH, 'utf8');
+    const pipeWithRedact = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--redact', '--base-url', baseUrl],
+      { stdinChunks: `${readmeText}\nTOKEN=ghp_1234567890abcdefghijklmnop\n` }
+    );
+    assert.equal(pipeWithRedact.code, 0, pipeWithRedact.stderr);
+    assert.match(pipeWithRedact.stdout, /Share URL:\s+http:\/\/127\.0\.0\.1:\d+\/p\/cli0001/);
+    assert.match(pipeWithRedact.stderr, /Redacted 1 secret pattern/);
+    assert.ok(!store.get('cli0001').content.includes('ghp_1234567890abcdefghijklmnop'));
+    assert.ok(store.get('cli0001').content.includes('[REDACTED_GITHUB_TOKEN]'));
+
+    // 2) Bare piped Markdown with NO CLI flags
+    const bareMarkdown = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--base-url', baseUrl],
+      { stdinChunks: ['# Bare Pipe\n', 'Line two\n'] }
+    );
+    assert.equal(bareMarkdown.code, 0, bareMarkdown.stderr);
+    assert.match(bareMarkdown.stdout, /Share URL:.*\/p\/cli0002/);
+    assert.equal(store.get('cli0002').content, '# Bare Pipe\nLine two\n');
+
+    // 3) Bare piped pretty-printed JSON with NO CLI flags
+    const pkgText = fs.readFileSync(PKG_JSON_PATH, 'utf8');
+    const bareJson = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--base-url', baseUrl],
+      { stdinChunks: pkgText }
+    );
+    assert.equal(bareJson.code, 0, bareJson.stderr);
+    assert.match(bareJson.stdout, /Share URL:.*\/p\/cli0003/);
+    assert.equal(store.get('cli0003').content, pkgText);
+
+    // 4) File argument + options + read + delete
+    const fromFile = await spawnCli(
+      BIN_PASTE2_MCP,
+      [README_PATH, '--expires', '1', '--burn', '--json', '--base-url', baseUrl]
+    );
+    assert.equal(fromFile.code, 0, fromFile.stderr);
+    const createdJson = JSON.parse(fromFile.stdout);
+    assert.equal(createdJson.expiresInHours, 1);
+    assert.equal(createdJson.burnAfterRead, true);
+    assert.equal(store.get(createdJson.slug).title, 'README.md');
+
+    const readRes = await spawnCli(BIN_PASTE2_MCP, ['read', createdJson.url, '--base-url', baseUrl]);
+    assert.equal(readRes.code, 0, readRes.stderr);
+    assert.equal(readRes.stdout, readmeText);
+
+    const delRes = await spawnCli(BIN_PASTE2_MCP, ['delete', createdJson.deleteUrl, '--base-url', baseUrl]);
+    assert.equal(delRes.code, 0, delRes.stderr);
+    assert.match(delRes.stdout, new RegExp(`Deleted ${createdJson.slug}`));
+    assert.equal(store.has(createdJson.slug), false);
+
+    // 5) Explicit '-' forces CLI publish even for JSON-RPC text
+    const rawRpcLog = '{"jsonrpc":"2.0","id":1,"method":"ping"}\n';
+    const dashRes = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['-', '--base-url', baseUrl],
+      { stdinChunks: rawRpcLog }
+    );
+    assert.equal(dashRes.code, 0, dashRes.stderr);
+    assert.match(dashRes.stdout, /Share URL:/);
+
+    // 6) Explicit MCP mode (--mcp) with NDJSON
+    const explicitMcp = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--mcp', '--base-url', baseUrl],
+      { stdinChunks: '{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}\n' }
+    );
+    assert.equal(explicitMcp.code, 0, explicitMcp.stderr);
+    const initReply = JSON.parse(explicitMcp.stdout.trim());
+    assert.equal(initReply.id, 7);
+    assert.equal(initReply.result.serverInfo.name, 'paste2-mcp');
+    assert.equal(initReply.result.serverInfo.version, PACKAGE_VERSION);
+
+    // 7) Auto-detected MCP mode (no --mcp flag, e.g. node bin/paste2-mcp.mjs in MCP config) with split NDJSON
+    const autoNdjson = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--base-url', baseUrl],
+      {
+        stdinChunks: [
+          '{"jsonrpc":"2.0","id":8,',
+          '"method":"tools/list"}\n',
+          '{"jsonrpc":"2.0","id":9,"method":"ping"}\n'
+        ]
+      }
+    );
+    assert.equal(autoNdjson.code, 0, autoNdjson.stderr);
+    const lines = autoNdjson.stdout.trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].id, 8);
+    assert.equal(lines[0].result.tools.length, 3);
+    assert.equal(lines[1].id, 9);
+
+    // 8) Auto-detected MCP mode with split Content-Length header
+    const rpcBody = JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'ping' });
+    const framed = `Content-Length: ${Buffer.byteLength(rpcBody, 'utf8')}\r\n\r\n${rpcBody}`;
+    const autoFramed = await spawnCli(
+      BIN_PASTE2_MCP,
+      ['--base-url', baseUrl],
+      { stdinChunks: [framed.slice(0, 7), framed.slice(7, 20), framed.slice(20)] }
+    );
+    assert.equal(autoFramed.code, 0, autoFramed.stderr);
+    assert.match(autoFramed.stdout, /Content-Length:/);
+    assert.match(autoFramed.stdout, /"id":12,"result":\{\}/);
+
+    // 9) --version and --help on both binaries
+    const verRes = await spawnCli(BIN_PASTE2_MCP, ['--version']);
+    assert.equal(verRes.code, 0);
+    assert.equal(verRes.stdout.trim(), PACKAGE_VERSION);
+
+    const paste2Res = await spawnCli(
+      BIN_PASTE2,
+      ['--redact', '--base-url', baseUrl],
+      { stdinChunks: '# Via paste2 bin\n' }
+    );
+    assert.equal(paste2Res.code, 0, paste2Res.stderr);
+    assert.match(paste2Res.stdout, /Share URL:/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

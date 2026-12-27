@@ -1,7 +1,8 @@
 import { redactSecrets } from './redact.mjs';
 
+export const PACKAGE_VERSION = '1.0.1';
 export const DEFAULT_BASE_URL = 'https://paste2.md';
-const DEFAULT_UA = 'paste2-mcp/1.0.0 (+https://paste2.md/docs/cli-mcp-browser-extension)';
+const DEFAULT_UA = `paste2-mcp/${PACKAGE_VERSION} (+https://paste2.md/docs/cli-mcp-browser-extension)`;
 const ALLOWED_EXPIRY_HOURS = new Set([1, 24, 168, 720]);
 
 export function normalizeBaseUrl(baseUrl = DEFAULT_BASE_URL) {

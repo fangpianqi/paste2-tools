@@ -1,6 +1,7 @@
 {
   "name": "paste2-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "mcpName": "io.github.fangpianqi/paste2-mcp",
   "description": "Zero-dependency CLI and MCP Server for paste2.md — share Markdown, code, logs, and Mermaid diagrams as clean temporary links from terminal or AI agents.",
   "type": "module",
   "license": "MIT",
@@ -17,7 +18,7 @@
   "homepage": "https://paste2.md/docs/cli-mcp-browser-extension",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fangpianqi/paste2.md.git",
+    "url": "git+https://github.com/fangpianqi/paste2-tools.git",
     "directory": "packages/paste2-mcp"
   },
   "bin": {
@@ -27,7 +28,8 @@
   "exports": {
     ".": "./src/client.mjs",
     "./redact": "./src/redact.mjs",
-    "./mcp": "./src/mcp-server.mjs"
+    "./mcp": "./src/mcp-server.mjs",
+    "./cli": "./src/cli.mjs"
   },
   "files": [
     "bin/",

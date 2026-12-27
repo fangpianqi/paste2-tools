@@ -1,8 +1,8 @@
-import { createPaste, readPaste, deletePaste, DEFAULT_BASE_URL } from './client.mjs';
+import { createPaste, readPaste, deletePaste, DEFAULT_BASE_URL, PACKAGE_VERSION } from './client.mjs';
 
 const SERVER_INFO = {
   name: 'paste2-mcp',
-  version: '1.0.0'
+  version: PACKAGE_VERSION
 };
 
 const PROTOCOL_VERSION = '2024-11-05';
@@ -185,9 +185,13 @@ export function startMcpStdioServer({
   baseUrl = process.env.PASTE2_BASE_URL || DEFAULT_BASE_URL,
   fetchImpl = globalThis.fetch,
   maxMessageBytes = DEFAULT_MAX_MESSAGE_BYTES,
-  maxHeaderBytes = DEFAULT_MAX_HEADER_BYTES
+  maxHeaderBytes = DEFAULT_MAX_HEADER_BYTES,
+  initialBuffer = null,
+  inputEnded = false
 } = {}) {
-  let buffer = Buffer.alloc(0);
+  let buffer = initialBuffer && initialBuffer.length > 0
+    ? Buffer.from(initialBuffer)
+    : Buffer.alloc(0);
   let writeChain = Promise.resolve();
 
   const sendReply = (reply, framed) => {
@@ -297,11 +301,40 @@ export function startMcpStdioServer({
     }
   };
 
-  input.on('data', (chunk) => {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
-    buffer = Buffer.concat([buffer, buf]);
+  const flushTrailingBuffer = () => {
+    while (buffer.length > 0 && (buffer[0] === 0x0a || buffer[0] === 0x0d)) {
+      buffer = buffer.subarray(1);
+    }
+    if (buffer.length === 0) return;
+    const headPreview = buffer.subarray(0, 32).toString('ascii');
+    if (/^Content-Length:/i.test(headPreview)) return;
+    if (buffer.length > maxMessageBytes) {
+      buffer = Buffer.alloc(0);
+      sendProtocolError(`Message exceeds maximum allowed ${maxMessageBytes} bytes`, false);
+      return;
+    }
+    const line = buffer.toString('utf8').trim();
+    buffer = Buffer.alloc(0);
+    if (line) dispatchMessage(line, false);
+  };
+
+  if (buffer.length > 0) {
     processBuffer();
-  });
+    if (inputEnded) {
+      flushTrailingBuffer();
+    }
+  }
+
+  if (!inputEnded) {
+    input.on('data', (chunk) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+      buffer = Buffer.concat([buffer, buf]);
+      processBuffer();
+    });
+    input.on('end', () => {
+      flushTrailingBuffer();
+    });
+  }
 
   return {
     flush: () => writeChain
