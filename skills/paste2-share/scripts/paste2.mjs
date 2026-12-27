@@ -148,13 +148,28 @@ async function main() {
   if (opts.cmd === 'delete') {
     const deleteUrl = opts.positional[0];
     if (!deleteUrl) throw new Error('Usage: paste2.mjs delete <delete-url>');
+    const expected = new URL(base);
+    const expectedPathPrefix = expected.pathname.replace(/\/+$/, '');
     const parsed = new URL(deleteUrl);
-    const m = /^\/p\/([A-Za-z0-9_-]+)\/delete\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error(`Unsupported delete URL protocol: ${parsed.protocol}`);
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error('Invalid delete URL: embedded credentials, query parameters, and fragments are not allowed.');
+    }
+    if (parsed.origin !== expected.origin) {
+      throw new Error(`Refusing to send delete request to unexpected origin ${parsed.origin} (expected ${expected.origin}).`);
+    }
+    if (expectedPathPrefix && !parsed.pathname.startsWith(`${expectedPathPrefix}/`)) {
+      throw new Error(`Invalid delete URL: path must stay under ${expectedPathPrefix}.`);
+    }
+    const relativePath = expectedPathPrefix ? parsed.pathname.slice(expectedPathPrefix.length) : parsed.pathname;
+    const m = /^\/p\/([A-Za-z0-9_-]+)\/delete\/([A-Za-z0-9_-]+)$/.exec(relativePath);
     if (!m) throw new Error('Invalid delete URL format.');
     const res = await fetch(parsed.toString(), {
       method: 'POST',
       headers: {
-        Origin: parsed.origin,
+        Origin: expected.origin,
         Referer: parsed.toString(),
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': DEFAULT_UA

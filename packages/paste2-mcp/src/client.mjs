@@ -191,21 +191,38 @@ export async function readPaste(slugOrUrl, {
 }
 
 export async function deletePaste(deleteUrl, {
+  baseUrl = DEFAULT_BASE_URL,
   fetchImpl = globalThis.fetch
 } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new Error('Global fetch is unavailable. Node.js 18+ is required.');
   }
+  const base = normalizeBaseUrl(baseUrl);
+  const expected = new URL(base);
+  const expectedPathPrefix = expected.pathname.replace(/\/+$/, '');
   const raw = String(deleteUrl || '').trim();
   const parsed = new URL(raw);
-  const match = /^\/p\/([A-Za-z0-9_-]+)\/delete\/([A-Za-z0-9_-]+)$/.exec(parsed.pathname);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Unsupported delete URL protocol: ${parsed.protocol}`);
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('Invalid deleteUrl: embedded credentials, query parameters, and fragments are not allowed.');
+  }
+  if (parsed.origin !== expected.origin) {
+    throw new Error(`Refusing to send delete request to unexpected origin ${parsed.origin} (expected ${expected.origin}).`);
+  }
+  if (expectedPathPrefix && !parsed.pathname.startsWith(`${expectedPathPrefix}/`)) {
+    throw new Error(`Invalid deleteUrl: path must stay under ${expectedPathPrefix}.`);
+  }
+  const relativePath = expectedPathPrefix ? parsed.pathname.slice(expectedPathPrefix.length) : parsed.pathname;
+  const match = /^\/p\/([A-Za-z0-9_-]+)\/delete\/([A-Za-z0-9_-]+)$/.exec(relativePath);
   if (!match) {
-    throw new Error('Invalid deleteUrl. Expected format: https://paste2.md/p/<slug>/delete/<token>');
+    throw new Error(`Invalid deleteUrl. Expected format: ${base}/p/<slug>/delete/<token>`);
   }
   const response = await fetchImpl(parsed.toString(), {
     method: 'POST',
     headers: {
-      'Origin': parsed.origin,
+      'Origin': expected.origin,
       'Referer': parsed.toString(),
       'Content-Type': 'application/x-www-form-urlencoded',
       'User-Agent': DEFAULT_UA

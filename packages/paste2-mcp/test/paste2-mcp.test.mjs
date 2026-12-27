@@ -106,7 +106,7 @@ test('createPaste, readPaste, deletePaste, and MCP stdio server work end-to-end 
     assert.ok(!fetched.content.includes('sk-proj-1234567890'));
     assert.ok(fetched.content.includes('[REDACTED_API_KEY]'));
 
-    const deleted = await deletePaste(created.deleteUrl);
+    const deleted = await deletePaste(created.deleteUrl, { baseUrl });
     assert.equal(deleted.deleted, true);
 
     // MCP JSON-RPC direct handler
@@ -147,4 +147,85 @@ test('createPaste, readPaste, deletePaste, and MCP stdio server work end-to-end 
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('deletePaste rejects cross-origin, downgraded, credentialed, query, fragment, and subpath-escaping URLs before fetch', async () => {
+  let fetchCalls = 0;
+  const guardFetch = async () => {
+    fetchCalls += 1;
+    throw new Error('fetch should not be called');
+  };
+
+  const invalidUrls = [
+    'https://attacker.example/p/abcd1234/delete/token9999',
+    'http://127.0.0.1:8080/p/abcd1234/delete/token9999',
+    'http://paste2.md/p/abcd1234/delete/token9999',
+    'https://paste2.md:8443/p/abcd1234/delete/token9999',
+    'https://user:pass@paste2.md/p/abcd1234/delete/token9999',
+    'https://paste2.md/p/abcd1234/delete/token9999?redirect=1',
+    'https://paste2.md/p/abcd1234/delete/token9999#frag',
+    'file:///p/abcd1234/delete/token9999',
+    'https://paste2.md//p/abcd1234/delete/token9999',
+    'https://paste2.md/p/abcd1234/delete/tok%2F..%2Fevil'
+  ];
+
+  for (const badUrl of invalidUrls) {
+    await assert.rejects(
+      () => deletePaste(badUrl, { baseUrl: 'https://paste2.md', fetchImpl: guardFetch }),
+      /origin|protocol|credentials|Invalid deleteUrl/i,
+      badUrl
+    );
+  }
+
+  await assert.rejects(
+    () => deletePaste('https://paste2.md/p/abcd1234/delete/token9999', {
+      baseUrl: 'https://paste2.md/subpath',
+      fetchImpl: guardFetch
+    }),
+    /subpath/i
+  );
+
+  const mcpError = await handleJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 99,
+    method: 'tools/call',
+    params: {
+      name: 'delete_paste',
+      arguments: { deleteUrl: 'http://169.254.169.254/p/abcd1234/delete/token9999' }
+    }
+  }, { baseUrl: 'https://paste2.md', fetchImpl: guardFetch });
+
+  assert.equal(mcpError.result.isError, true);
+  assert.match(mcpError.result.content[0].text, /unexpected origin/i);
+  assert.equal(fetchCalls, 0);
+});
+
+test('startMcpStdioServer rejects oversized Content-Length, headers, and unbounded NDJSON frames cleanly', async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks = [];
+  output.on('data', (d) => chunks.push(d.toString('utf8')));
+
+  const stdio = startMcpStdioServer({
+    input,
+    output,
+    maxMessageBytes: 256,
+    maxHeaderBytes: 64
+  });
+
+  // 1) Oversized Content-Length
+  input.write('Content-Length: 999999999\r\n\r\n{}');
+  // 2) Unbounded header without delimiter
+  input.write(`Content-Length: 10\r\nX-Pad: ${'a'.repeat(100)}`);
+  // 3) Unbounded incomplete NDJSON line without newline
+  input.write(`{"jsonrpc":"2.0","pad":"${'b'.repeat(300)}"`);
+  // 4) Subsequent valid NDJSON ping still works after buffer resets
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'ping' })}\n`);
+
+  await stdio.flush();
+  const combined = chunks.join('');
+  assert.match(combined, /Content-Length exceeds maximum allowed 256 bytes/);
+  assert.match(combined, /Frame header exceeds 64 bytes/);
+  assert.match(combined, /Message exceeds maximum allowed 256 bytes/);
+  assert.match(combined, /"id":42,"result":\{\}/);
 });

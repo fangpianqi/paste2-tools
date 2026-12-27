@@ -90,7 +90,7 @@ async function main() {
     return;
   }
   if (cmd === 'delete' && arg1) {
-    const res = await deletePaste(arg1);
+    const res = await deletePaste(arg1, { baseUrl: opts.baseUrl });
     if (opts.json) process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     else process.stdout.write(res.deleted ? `Deleted ${res.slug}\n` : `${res.message}\n`);
     return;

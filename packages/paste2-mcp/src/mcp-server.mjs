@@ -140,7 +140,7 @@ export async function handleJsonRpcMessage(message, {
       } else if (toolName === 'read_paste') {
         data = await readPaste(args.paste, { baseUrl, fetchImpl });
       } else if (toolName === 'delete_paste') {
-        data = await deletePaste(args.deleteUrl, { fetchImpl });
+        data = await deletePaste(args.deleteUrl, { baseUrl, fetchImpl });
       } else {
         return {
           jsonrpc: '2.0',
@@ -176,11 +176,16 @@ export async function handleJsonRpcMessage(message, {
   };
 }
 
+const DEFAULT_MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+const DEFAULT_MAX_HEADER_BYTES = 8 * 1024;
+
 export function startMcpStdioServer({
   input = process.stdin,
   output = process.stdout,
   baseUrl = process.env.PASTE2_BASE_URL || DEFAULT_BASE_URL,
-  fetchImpl = globalThis.fetch
+  fetchImpl = globalThis.fetch,
+  maxMessageBytes = DEFAULT_MAX_MESSAGE_BYTES,
+  maxHeaderBytes = DEFAULT_MAX_HEADER_BYTES
 } = {}) {
   let buffer = Buffer.alloc(0);
   let writeChain = Promise.resolve();
@@ -194,6 +199,16 @@ export function startMcpStdioServer({
     } else {
       output.write(`${payload}\n`);
     }
+  };
+
+  const sendProtocolError = (message, framed) => {
+    writeChain = writeChain.then(() => {
+      sendReply({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32600, message }
+      }, framed);
+    });
   };
 
   const dispatchMessage = (rawJson, framed) => {
@@ -229,14 +244,31 @@ export function startMcpStdioServer({
         const altHeaderEnd = headerEnd === -1 ? buffer.indexOf('\n\n') : -1;
         const sepIdx = headerEnd !== -1 ? headerEnd : altHeaderEnd;
         const sepLen = headerEnd !== -1 ? 4 : 2;
-        if (sepIdx === -1) return;
+        if (sepIdx === -1) {
+          if (buffer.length > maxHeaderBytes) {
+            buffer = Buffer.alloc(0);
+            sendProtocolError(`Frame header exceeds ${maxHeaderBytes} bytes`, true);
+          }
+          return;
+        }
+        if (sepIdx > maxHeaderBytes) {
+          buffer = Buffer.alloc(0);
+          sendProtocolError(`Frame header exceeds ${maxHeaderBytes} bytes`, true);
+          return;
+        }
         const headerText = buffer.subarray(0, sepIdx).toString('ascii');
         const lenMatch = /Content-Length:\s*(\d+)/i.exec(headerText);
         if (!lenMatch) {
-          buffer = buffer.subarray(sepIdx + sepLen);
-          continue;
+          buffer = Buffer.alloc(0);
+          sendProtocolError('Invalid Content-Length header', true);
+          return;
         }
         const contentLength = Number(lenMatch[1]);
+        if (!Number.isSafeInteger(contentLength) || contentLength < 0 || contentLength > maxMessageBytes) {
+          buffer = Buffer.alloc(0);
+          sendProtocolError(`Content-Length exceeds maximum allowed ${maxMessageBytes} bytes`, true);
+          return;
+        }
         const totalNeeded = sepIdx + sepLen + contentLength;
         if (buffer.length < totalNeeded) return;
         const body = buffer.subarray(sepIdx + sepLen, totalNeeded).toString('utf8');
@@ -247,7 +279,18 @@ export function startMcpStdioServer({
 
       // Mode 2: Newline-delimited JSON-RPC (NDJSON MCP stdio)
       const nlIdx = buffer.indexOf(0x0a);
-      if (nlIdx === -1) return;
+      if (nlIdx === -1) {
+        if (buffer.length > maxMessageBytes) {
+          buffer = Buffer.alloc(0);
+          sendProtocolError(`Message exceeds maximum allowed ${maxMessageBytes} bytes`, false);
+        }
+        return;
+      }
+      if (nlIdx > maxMessageBytes) {
+        buffer = buffer.subarray(nlIdx + 1);
+        sendProtocolError(`Message exceeds maximum allowed ${maxMessageBytes} bytes`, false);
+        continue;
+      }
       const line = buffer.subarray(0, nlIdx).toString('utf8').trim();
       buffer = buffer.subarray(nlIdx + 1);
       if (line) dispatchMessage(line, false);
