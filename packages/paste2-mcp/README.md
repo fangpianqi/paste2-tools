@@ -1,5 +1,7 @@
 # paste2-mcp — CLI & MCP Server for paste2.md
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-fangpianqi-paste2-tools-6f1ed8b6/badge.svg)](https://www.tensorblock.co/mcp/servers/github-fangpianqi-paste2-tools-6f1ed8b6)
+
 Zero-dependency Node.js CLI and Model Context Protocol (MCP) server for [paste2.md](https://paste2.md).
 
 Share Markdown reports, code snippets, logs, and Mermaid diagrams from your terminal or AI coding agent as clean, unlisted, auto-expiring links — no account required.
