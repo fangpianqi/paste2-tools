@@ -1,0 +1,43 @@
+{
+  "name": "paste2-mcp",
+  "version": "1.0.0",
+  "description": "Zero-dependency CLI and MCP Server for paste2.md — share Markdown, code, logs, and Mermaid diagrams as clean temporary links from terminal or AI agents.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "paste2",
+    "markdown",
+    "pastebin",
+    "mcp",
+    "model-context-protocol",
+    "cli",
+    "mermaid",
+    "ai-agent"
+  ],
+  "homepage": "https://paste2.md/docs/cli-mcp-browser-extension",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fangpianqi/paste2.md.git",
+    "directory": "packages/paste2-mcp"
+  },
+  "bin": {
+    "paste2": "bin/paste2.mjs",
+    "paste2-mcp": "bin/paste2-mcp.mjs"
+  },
+  "exports": {
+    ".": "./src/client.mjs",
+    "./redact": "./src/redact.mjs",
+    "./mcp": "./src/mcp-server.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

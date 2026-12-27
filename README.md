@@ -1,0 +1,58 @@
+# paste2.md Tools — Agent Skill, CLI, MCP Server & Browser Extension
+
+Official open-source integrations for **[paste2.md](https://paste2.md)** — share Markdown reports, code diffs, logs, configs, and Mermaid diagrams as clean, unlisted, auto-expiring links with local secret redaction and 2x HD PNG export. No account required.
+
+## 1. Agent Skill (`paste2-share`)
+
+Install across Claude Code, Cursor, Codex, Antigravity, Windsurf, and any agent supporting the open `SKILL.md` format:
+
+```bash
+npx skills add fangpianqi/paste2-tools
+```
+
+Includes a zero-dependency Node 18+ helper (`skills/paste2-share/scripts/paste2.mjs`) with automatic local secret redaction (`--redact` enabled by default).
+
+## 2. Terminal CLI & MCP Server (`paste2-mcp`)
+
+Published on npm: **[npmjs.com/package/paste2-mcp](https://www.npmjs.com/package/paste2-mcp)** (zero runtime dependencies, Node 18+).
+
+```bash
+# Pipe logs, diffs, or reports straight to a 24h link (with local secret redaction)
+cat audit-report.md | npx paste2-mcp --title "Deploy Audit" --redact
+
+# 1-hour burn-after-read link
+npx paste2-mcp notes.md --expires 1 --burn
+
+# Open in the browser editor first via client-only #import= (never hits server logs)
+npx paste2-mcp draft.md --open
+```
+
+### MCP Configuration (Claude Code, Cursor, Claude Desktop, Windsurf, Antigravity)
+
+```json
+{
+  "mcpServers": {
+    "paste2": {
+      "command": "npx",
+      "args": ["-y", "paste2-mcp", "--mcp"]
+    }
+  }
+}
+```
+
+Exposes three focused tools: `create_paste` (local secret redaction on by default), `read_paste`, and `delete_paste`.
+
+## 3. Chrome / Edge Extension (Manifest V3)
+
+Source in [`packages/browser-extension/`](packages/browser-extension/) and pre-packed zip in [Releases](https://github.com/fangpianqi/paste2-tools/releases):
+
+- One-click capture of the latest AI reply on ChatGPT, Claude, DeepSeek, and Gemini (tables, fenced code blocks, and Mermaid diagrams intact).
+- Right-click **"Send selection to paste2.md"** on any webpage.
+- Passes content strictly via the client-only `#import=` URL fragment — nothing uploads until you review, redact secrets, and publish.
+
+## Privacy & Links
+
+- Live site: [https://paste2.md](https://paste2.md)
+- Full workflow guide: [https://paste2.md/docs/cli-mcp-browser-extension](https://paste2.md/docs/cli-mcp-browser-extension)
+- Privacy policy: [https://paste2.md/privacy](https://paste2.md/privacy)
+- License: MIT

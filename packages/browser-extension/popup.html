@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>paste2.md</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <img src="icons/icon-48.png" width="20" height="20" alt="">
+      <strong>paste2.md</strong>
+    </div>
+    <button type="button" id="grab-btn" class="ghost-btn">Grab AI reply / selection</button>
+  </header>
+
+  <main class="body">
+    <input type="text" id="title-input" maxlength="160" placeholder="Optional title">
+    <textarea id="content-input" rows="9" placeholder="Paste Markdown, code, logs, or click “Grab AI reply / selection”..."></textarea>
+
+    <div class="actions">
+      <button type="button" id="copy-md-btn" class="secondary-btn">Copy Markdown</button>
+      <button type="button" id="open-editor-btn" class="primary-btn">Open in paste2.md</button>
+    </div>
+
+    <p id="status-line" class="status" role="status" aria-live="polite">Loaded into the local editor via client-only #import= — nothing uploads until you publish.</p>
+  </main>
+  <script src="markdown-extract.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
