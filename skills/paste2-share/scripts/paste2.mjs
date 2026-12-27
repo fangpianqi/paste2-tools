@@ -67,6 +67,8 @@ function extractSlug(slugOrUrl) {
   const value = String(slugOrUrl || '').trim();
   const m = /\/p\/([A-Za-z0-9_-]{4,64})(?:\/(?:raw|download))?(?:[?#].*)?$/.exec(value);
   if (m) return m[1];
+  const shortMatch = /^https?:\/\/(?:www\.)?p2\.md\/([A-Za-z0-9_-]{4,64})(?:\/(?:raw|download))?(?:[?#].*)?$/i.exec(value);
+  if (shortMatch) return shortMatch[1];
   if (/^[A-Za-z0-9_-]{4,64}$/.test(value)) return value;
   throw new Error(`Could not extract paste slug from: ${value}`);
 }

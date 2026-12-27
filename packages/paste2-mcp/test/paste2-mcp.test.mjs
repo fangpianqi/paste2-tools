@@ -78,9 +78,11 @@ test('buildImportUrl encodes title and content into client-only #import= fragmen
   assert.ok(parsed.content.includes('graph TD; A-->B;'));
 });
 
-test('extractSlug parses full URLs, /raw URLs, and bare slugs', () => {
+test('extractSlug parses full URLs, /raw URLs, p2.md short URLs, and bare slugs', () => {
   assert.equal(extractSlug('https://paste2.md/p/abc123XYZ'), 'abc123XYZ');
   assert.equal(extractSlug('https://paste2.md/p/abc123XYZ/raw'), 'abc123XYZ');
+  assert.equal(extractSlug('https://p2.md/abc123XYZ'), 'abc123XYZ');
+  assert.equal(extractSlug('https://p2.md/abc123XYZ/raw'), 'abc123XYZ');
   assert.equal(extractSlug('abc123XYZ'), 'abc123XYZ');
 });
 
