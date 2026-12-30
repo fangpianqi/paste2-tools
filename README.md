@@ -1,6 +1,16 @@
 # paste2.md Tools — Agent Skill, CLI, MCP Server & Browser Extension
 
-Official open-source integrations for **[paste2.md](https://paste2.md)** — share Markdown reports, code diffs, logs, configs, and Mermaid diagrams as clean, unlisted, auto-expiring links with local secret redaction and 2x HD PNG export. No account required.
+Official open-source integrations for **[paste2.md](https://paste2.md)** (and short domain **[p2.md](https://p2.md)**) — share Markdown reports, code diffs, logs, configs, and Mermaid diagrams as clean, unlisted, auto-expiring links with local secret redaction and 2x HD PNG export. No account required.
+
+## 0. Zero-install `curl` pipe (`p2.md`)
+
+On any server without Node.js or a CLI install, pipe stdin directly to `p2.md`:
+
+```bash
+cat deploy.log | curl --data-binary @- https://p2.md
+```
+
+Returns a clean `https://p2.md/<slug>` reading link, UTF-8 `/raw` URL, and one-time private delete URL.
 
 ## 1. Agent Skill (`paste2-share`)
 
@@ -14,7 +24,7 @@ Includes a zero-dependency Node 18+ helper (`skills/paste2-share/scripts/paste2.
 
 ## 2. Terminal CLI & MCP Server (`paste2-mcp`)
 
-Published on npm: **[npmjs.com/package/paste2-mcp](https://www.npmjs.com/package/paste2-mcp)** (zero runtime dependencies, Node 18+).
+Published on npm as **[paste2-mcp](https://www.npmjs.com/package/paste2-mcp)** and listed in the **Official MCP Registry** as [`io.github.fangpianqi/paste2-mcp`](https://registry.modelcontextprotocol.io/v0.1/servers?search=paste2) (zero runtime dependencies, Node 18+).
 
 ```bash
 # Pipe logs, diffs, or reports straight to a 24h link (with local secret redaction)
@@ -52,7 +62,8 @@ Source in [`packages/browser-extension/`](packages/browser-extension/) and pre-p
 
 ## Privacy & Links
 
-- Live site: [https://paste2.md](https://paste2.md)
+- Live site: [https://paste2.md](https://paste2.md) · Short link: [https://p2.md](https://p2.md)
+- Official MCP Registry: [`io.github.fangpianqi/paste2-mcp`](https://registry.modelcontextprotocol.io/v0.1/servers?search=paste2)
 - Full workflow guide: [https://paste2.md/docs/cli-mcp-browser-extension](https://paste2.md/docs/cli-mcp-browser-extension)
 - Privacy policy: [https://paste2.md/privacy](https://paste2.md/privacy)
 - License: MIT
