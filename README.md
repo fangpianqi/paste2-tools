@@ -54,7 +54,7 @@ Exposes three focused tools: `create_paste` (local secret redaction on by defaul
 
 ## 3. Chrome / Edge Extension (Manifest V3)
 
-Source in [`packages/browser-extension/`](packages/browser-extension/) and pre-packed zip in [Releases](https://github.com/fangpianqi/paste2-tools/releases):
+Install directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/paste2md-%E2%80%94-share-ai-markd/lilbohabfhlbnbfmdnocjfdaacliakfg)** (works on Chrome, Edge, Brave, Arc, and other Chromium browsers). Source in [`packages/browser-extension/`](packages/browser-extension/) and pre-packed zip in [Releases](https://github.com/fangpianqi/paste2-tools/releases):
 
 - One-click capture of the latest AI reply on ChatGPT, Claude, DeepSeek, and Gemini (tables, fenced code blocks, and Mermaid diagrams intact).
 - Right-click **"Send selection to paste2.md"** on any webpage.
@@ -63,6 +63,7 @@ Source in [`packages/browser-extension/`](packages/browser-extension/) and pre-p
 ## Privacy & Links
 
 - Live site: [https://paste2.md](https://paste2.md) · Short link: [https://p2.md](https://p2.md)
+- Chrome Web Store: [paste2.md — Share AI Markdown & Diagrams](https://chromewebstore.google.com/detail/paste2md-%E2%80%94-share-ai-markd/lilbohabfhlbnbfmdnocjfdaacliakfg)
 - Official MCP Registry: [`io.github.fangpianqi/paste2-mcp`](https://registry.modelcontextprotocol.io/v0.1/servers?search=paste2)
 - Full workflow guide: [https://paste2.md/docs/cli-mcp-browser-extension](https://paste2.md/docs/cli-mcp-browser-extension)
 - Privacy policy: [https://paste2.md/privacy](https://paste2.md/privacy)

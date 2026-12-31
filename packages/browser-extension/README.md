@@ -8,7 +8,11 @@ Send ChatGPT, Claude, DeepSeek, or Gemini Markdown replies — or any selected t
 - **No analytics or third-party scripts** inside the extension.
 - **Minimal permissions**: `activeTab`, `contextMenus`, `scripting`, and `https://paste2.md/*` only.
 
-## Load locally in Chrome / Edge
+## Install from Chrome Web Store
+
+Install the official release in one click from the **[Chrome Web Store](https://chromewebstore.google.com/detail/paste2md-%E2%80%94-share-ai-markd/lilbohabfhlbnbfmdnocjfdaacliakfg)** (supports Chrome, Edge, Brave, Arc, and other Chromium browsers).
+
+## Load locally in Chrome / Edge (for development)
 
 1. Open `chrome://extensions` (or `edge://extensions`).
 2. Enable **Developer mode**.
